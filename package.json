@@ -41,7 +41,7 @@
     }
   },
   "dependencies": {
-    "@lumine-code/bibtex-parse": "github:lumine-code/bibtex-parse#20ca2383a19e35ec4890f11c391636542195818d"
+    "@lumine-code/bibtex-parse": "github:lumine-code/bibtex-parse#df1dc58edcb162c9754b927d2bda0c4a826a9cad"
   },
   "configSchema": {
     "bibLocal": {
