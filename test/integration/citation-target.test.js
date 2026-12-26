@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("bib-finder citation command target", () => {
   let main, workspaceElement, documentEditor, embeddedEditors;
   const item = {
@@ -9,9 +11,9 @@ describe("bib-finder citation command target", () => {
     fPath: "source.bib",
   };
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     workspaceElement = lumine.views.getView(lumine.workspace);
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
     embeddedEditors = [];
     documentEditor = await lumine.workspace.open();
     documentEditor.setText("Document: ");
@@ -20,7 +22,7 @@ describe("bib-finder citation command target", () => {
     lumine.config.set("bib-finder.bibLocal", false);
     lumine.config.set("bib-finder.paths", []);
     main = (await lumine.packages.activatePackage("bib-finder")).mainModule;
-    spyOn(main, "toggle").and.callThrough();
+    t.mock.method(main, "toggle");
   });
 
   afterEach(async () => {
@@ -40,7 +42,7 @@ describe("bib-finder citation command target", () => {
 
   async function cite(target, command = "bib-finder:cite") {
     lumine.commands.dispatch(target, command);
-    await main.toggle.calls.mostRecent().returnValue;
+    await main.toggle.mock.calls.at(-1).result;
     await main.selectList.setItems([item]);
     await main.selectList.runAction("bib-finder:insert-cite");
   }
@@ -48,27 +50,27 @@ describe("bib-finder citation command target", () => {
   it("does not insert into the document from an unrelated mini editor", async () => {
     const { editor: mini, element } = embeddedEditor(true);
     mini.setText("Prompt");
-    expect(lumine.workspace.getFocusedTextEditor()).toBe(mini);
+    assert.equal(lumine.workspace.getFocusedTextEditor(), mini);
 
-    expect(lumine.commands.canDispatch(element, "bib-finder:cite")).toBe(false);
+    assert.equal(lumine.commands.canDispatch(element, "bib-finder:cite"), false);
     await lumine.commands.dispatch(element, "bib-finder:cite");
 
-    expect(main.toggle).not.toHaveBeenCalled();
-    expect(documentEditor.getText()).toBe("Document: ");
-    expect(mini.getText()).toBe("Prompt");
+    assert.equal(main.toggle.mock.callCount(), 0);
+    assert.equal(documentEditor.getText(), "Document: ");
+    assert.equal(mini.getText(), "Prompt");
   });
 
   it("does not open a citation list while an unrelated workspace panel has focus", async () => {
     const button = document.createElement("button");
     workspaceElement.appendChild(button);
     button.focus();
-    expect(lumine.workspace.getFocusedTextEditor()).toBeNull();
+    assert.equal(lumine.workspace.getFocusedTextEditor(), null);
 
-    expect(lumine.commands.canDispatch(button, "bib-finder:cite-from-local")).toBe(false);
+    assert.equal(lumine.commands.canDispatch(button, "bib-finder:cite-from-local"), false);
     await lumine.commands.dispatch(button, "bib-finder:cite-from-local");
 
-    expect(main.toggle).not.toHaveBeenCalled();
-    expect(documentEditor.getText()).toBe("Document: ");
+    assert.equal(main.toggle.mock.callCount(), 0);
+    assert.equal(documentEditor.getText(), "Document: ");
     button.remove();
   });
 
@@ -77,21 +79,21 @@ describe("bib-finder citation command target", () => {
     origin.setText("Origin: ");
     origin.setCursorBufferPosition(origin.getEofBufferPosition());
     lumine.views.getView(documentEditor).focus();
-    expect(lumine.workspace.getActiveTextEditor()).toBe(documentEditor);
+    assert.equal(lumine.workspace.getActiveTextEditor(), documentEditor);
 
     await cite(element, "bib-finder:cite-from-source-1");
 
-    expect(origin.getText()).toBe("Origin: \\cite{reference}");
-    expect(documentEditor.getText()).toBe("Document: ");
+    assert.equal(origin.getText(), "Origin: \\cite{reference}");
+    assert.equal(documentEditor.getText(), "Document: ");
   });
 
   it("can close its own list without replacing the captured citation target", async () => {
     await lumine.commands.dispatch(documentEditor.getElement(), "bib-finder:cite");
     const query = main.selectList.getQueryEditor().getElement();
-    expect(main.selectListHost.isVisible()).toBe(true);
-    expect(lumine.commands.canDispatch(query, "bib-finder:cite")).toBe(true);
+    assert.equal(main.selectListHost.isVisible(), true);
+    assert.equal(lumine.commands.canDispatch(query, "bib-finder:cite"), true);
     await lumine.commands.dispatch(query, "bib-finder:cite");
-    expect(main.selectListHost.isVisible()).toBe(false);
-    expect(main.targetEditor).toBe(documentEditor);
+    assert.equal(main.selectListHost.isVisible(), false);
+    assert.equal(main.targetEditor, documentEditor);
   });
 });

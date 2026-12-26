@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -25,7 +27,7 @@ describe("bib-finder recent entries", () => {
     lumine.config.set("bib-finder.recentCount", 10);
 
     workspaceElement = lumine.views.getView(lumine.workspace);
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
 
     // The package activates on its commands, so dispatch one to trigger it —
     // `clear-recent` because it is the only one that starts no caching of its
@@ -62,25 +64,25 @@ describe("bib-finder recent entries", () => {
     return main.selectList;
   }
 
-  it("keeps the query and selected row without loading again when recent history changes", async () => {
+  it("keeps the query and selected row without loading again when recent history changes", async (testContext) => {
     const list = await showList();
     list.setQuery("t");
     await lumine.views.getNextUpdatePromise();
     const item = entry("stng51");
     await list.selectItem(item);
-    const reload = spyOn(list, "reload").and.callThrough();
-    const load = spyOn(main, "loadEntries").and.callThrough();
-    const loading = spyOn(list, "setLoadingState").and.callThrough();
+    const reload = testContext.mock.method(list, "reload");
+    const load = testContext.mock.method(main, "loadEntries");
+    const loading = testContext.mock.method(list, "setLoadingState");
 
     await main.workspaceState.update("recentlyUsed", [entry("fhck07").id]);
     await list.recordRecentItem(item);
     await lumine.views.getNextUpdatePromise();
 
-    expect(list.getQuery()).toBe("t");
-    expect(list.getSelectedItem()).toBe(item);
-    expect(reload).not.toHaveBeenCalled();
-    expect(load).not.toHaveBeenCalled();
-    expect(loading).not.toHaveBeenCalled();
+    assert.equal(list.getQuery(), "t");
+    assert.equal(list.getSelectedItem(), item);
+    assert.equal(reload.mock.callCount(), 0);
+    assert.equal(load.mock.callCount(), 0);
+    assert.equal(loading.mock.callCount(), 0);
   });
 
   it("keeps the entries it inserted at the top, ruled off from the rest", async () => {
@@ -88,10 +90,10 @@ describe("bib-finder recent entries", () => {
 
     const selectList = await showList();
 
-    expect(selectList.getFilteredItems()[0].key).toBe("stng51");
+    assert.equal(selectList.getFilteredItems()[0].key, "stng51");
     const separator = selectList.getElement().querySelector(".select-list-separator");
-    expect(separator.previousElementSibling.textContent).toContain("stng51");
-    expect(separator.nextElementSibling.textContent).not.toContain("stng51");
+    assert.ok(separator.previousElementSibling.textContent.includes("stng51"));
+    assert.ok(!separator.nextElementSibling.textContent.includes("stng51"));
   });
 
   it("records the entry for every action over it, not only the bare insert", async () => {
@@ -102,9 +104,9 @@ describe("bib-finder recent entries", () => {
 
     await selectList.runAction("bib-finder:insert-cite-square");
 
-    expect(editor.getText()).toBe("\\cite[]{stng51}");
-    expect(selectList.getRecentItemIds()).toEqual([entry("stng51").id]);
-    expect(main.workspaceState.get("recentlyUsed", [])).toEqual([entry("stng51").id]);
+    assert.equal(editor.getText(), "\\cite[]{stng51}");
+    assert.deepEqual(selectList.getRecentItemIds(), [entry("stng51").id]);
+    assert.deepEqual(main.workspaceState.get("recentlyUsed", []), [entry("stng51").id]);
   });
 
   it("records nothing when there is no editor to insert into", async () => {
@@ -114,8 +116,8 @@ describe("bib-finder recent entries", () => {
 
     const result = await selectList.runAction("bib-finder:insert-key");
 
-    expect(result.status).toBe("disabled");
-    expect(selectList.getRecentItemIds()).toEqual([]);
+    assert.equal(result.status, "disabled");
+    assert.deepEqual(selectList.getRecentItemIds(), []);
   });
 
   it("stands the section down under a query", async () => {
@@ -124,7 +126,7 @@ describe("bib-finder recent entries", () => {
 
     await selectList.setQuery("Hartmann");
 
-    expect(selectList.getElement().querySelector(".select-list-separator")).toBeNull();
+    assert.equal(selectList.getElement().querySelector(".select-list-separator"), null);
   });
 
   it("drops one entry from the section without closing the list", async () => {
@@ -135,9 +137,9 @@ describe("bib-finder recent entries", () => {
 
     await selectList.runAction("select-list:remove-recent");
 
-    expect(selectList.getRecentItemIds()).toEqual([entry("fhck07").id]);
-    expect(main.selectListHost.isVisible()).toBe(true);
-    expect(selectList.getSelectedItem().key).toBe("stng51");
+    assert.deepEqual(selectList.getRecentItemIds(), [entry("fhck07").id]);
+    assert.equal(main.selectListHost.isVisible(), true);
+    assert.equal(selectList.getSelectedItem().key, "stng51");
   });
 
   it("offers the action only while a recent entry is selected", async () => {
@@ -146,13 +148,13 @@ describe("bib-finder recent entries", () => {
 
     await selectList.selectItem(entry("stng51"));
     let actions = selectList.getAvailableActions().map((action) => action.command);
-    expect(actions).toContain("select-list:remove-recent");
+    assert.ok(actions.includes("select-list:remove-recent"));
 
     await selectList.selectItem(entry("fhck07"));
     actions = selectList.getAvailableActions().map((action) => action.command);
-    expect(actions).not.toContain("select-list:remove-recent");
+    assert.ok(!actions.includes("select-list:remove-recent"));
     // The rest of the package's actions are unaffected by the filter.
-    expect(actions).toContain("bib-finder:insert-cite");
+    assert.ok(actions.includes("bib-finder:insert-cite"));
   });
 
   it("caps the list at the configured count", async () => {
@@ -160,7 +162,7 @@ describe("bib-finder recent entries", () => {
     await main.selectList.recordRecentItem(entry("fhck07"));
     await main.selectList.recordRecentItem(entry("stng51"));
 
-    expect(main.selectList.getRecentItemIds()).toEqual([entry("stng51").id]);
+    assert.deepEqual(main.selectList.getRecentItemIds(), [entry("stng51").id]);
   });
 
   it("forgets everything on clear-recent", async () => {
@@ -169,8 +171,8 @@ describe("bib-finder recent entries", () => {
 
     await lumine.commands.dispatch(workspaceElement, "bib-finder:clear-recent");
 
-    expect(selectList.getRecentItemIds()).toEqual([]);
-    expect(selectList.getElement().querySelector(".select-list-separator")).toBeNull();
+    assert.deepEqual(selectList.getRecentItemIds(), []);
+    assert.equal(selectList.getElement().querySelector(".select-list-separator"), null);
   });
 
   it("loads persisted project recents after package reactivation", async () => {
@@ -179,16 +181,16 @@ describe("bib-finder recent entries", () => {
     await lumine.packages.deactivatePackage("bib-finder");
     main = (await lumine.packages.activatePackage("bib-finder")).mainModule;
 
-    expect(main.selectList.getRecentItemIds()).toEqual(saved);
+    assert.deepEqual(main.selectList.getRecentItemIds(), saved);
   });
   it("projects stored history changes into the existing list and persists the next use", async () => {
     const list = main.selectList;
     const restored = entry("stng51").id;
     await main.workspaceState.update("recentlyUsed", [restored]);
-    expect(main.selectList).toBe(list);
-    expect(list.getRecentItemIds()).toEqual([restored]);
+    assert.equal(main.selectList, list);
+    assert.deepEqual(list.getRecentItemIds(), [restored]);
     await list.recordRecentItem(entry("fhck07"));
-    expect(main.workspaceState.get("recentlyUsed", [])).toEqual([
+    assert.deepEqual(main.workspaceState.get("recentlyUsed", []), [
       list.getItemId(entry("fhck07")),
       restored,
     ]);
@@ -202,13 +204,13 @@ describe("bib-finder recent entries", () => {
       const second = entry("stng51");
       const ids = [local.getItemId(second), local.getItemId(first)];
       await Promise.all([local.recordRecentItem(first), remote.recordRecentItem(second)]);
-      expect(main.workspaceState.get("recentlyUsed")).toEqual(ids);
-      expect(local.getRecentItemIds()).toEqual(ids);
-      expect(remote.getRecentItemIds()).toEqual(ids);
+      assert.deepEqual(main.workspaceState.get("recentlyUsed"), ids);
+      assert.deepEqual(local.getRecentItemIds(), ids);
+      assert.deepEqual(remote.getRecentItemIds(), ids);
       await local.removeRecentItem(ids[1]);
-      expect(main.workspaceState.get("recentlyUsed")).toEqual([ids[0]]);
+      assert.deepEqual(main.workspaceState.get("recentlyUsed"), [ids[0]]);
       await remote.clearRecentItems();
-      expect(main.workspaceState.get("recentlyUsed")).toEqual([]);
+      assert.deepEqual(main.workspaceState.get("recentlyUsed"), []);
     } finally {
       await lumine.workspace.closeEditorWindow(extra);
     }

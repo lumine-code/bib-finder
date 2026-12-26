@@ -1,3 +1,5 @@
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("bib-finder recovery bootstrap", () => {
   it("unloads after external initialization before activation", async () => {
     if (lumine.packages.isPackageLoaded("bib-finder"))
@@ -5,10 +7,8 @@ describe("bib-finder recovery bootstrap", () => {
     const pack = lumine.packages.loadPackage("bib-finder");
     pack.requireMainModule();
     pack.initializeForExternalUse("workspace restoration");
-    expect(pack.mainInitialized).toBe(true);
-    expect(pack.mainActivated).toBe(false);
-    await expectAsync(
-      lumine.packages.unloadPackage("bib-finder", { serialize: false }),
-    ).toBeResolved();
+    assert.equal(pack.mainInitialized, true);
+    assert.equal(pack.mainActivated, false);
+    await assert.doesNotReject(lumine.packages.unloadPackage("bib-finder", { serialize: false }));
   });
 });

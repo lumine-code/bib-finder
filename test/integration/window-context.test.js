@@ -1,14 +1,15 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("bibliography pickers in editor windows", () => {
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     await lumine.packages.activatePackage("bib-finder");
   });
   afterEach(async () => {
     await lumine.packages.deactivatePackage("bib-finder");
     await lumine.workspace.discardEditorWindows();
   });
-  it("keeps source requests and citation targets independent between native windows", async () => {
+  it("keeps source requests and citation targets independent between native windows", async (t) => {
     const workspace = lumine.workspace;
     const first = await workspace.open();
     const extra = await workspace.openEditorWindow({ show: false });
@@ -23,23 +24,24 @@ describe("bibliography pickers in editor windows", () => {
       type: "article",
       diagnostics: [],
     };
-    spyOn(main, "buildEntries").and.resolveTo({
+    const entryResult = {
       items: [item],
       errors: [],
       fileDiagnosticReports: [],
-    });
+    };
+    t.mock.method(main, "buildEntries", async () => entryResult);
     await lumine.commands.dispatch(first.getElement(), "bib-finder:cite");
     await lumine.commands.dispatch(second.getElement(), "bib-finder:cite");
     const local = main.windowLists.get(workspace.getMainWindow());
     const remote = main.windowLists.get(extra);
-    expect(local.host.isVisible()).toBe(true);
-    expect(remote.model.getElement().ownerDocument).toBe(extra.getDocument());
+    assert.equal(local.host.isVisible(), true);
+    assert.equal(remote.model.getElement().ownerDocument, extra.getDocument());
     await remote.model.selectItem(item);
     await remote.model.runAction("bib-finder:insert-key");
-    expect(second.getText()).toBe("citation");
-    expect(first.getText()).toBe("");
-    expect(local.model.getRecentItemIds()).toEqual(remote.model.getRecentItemIds());
+    assert.equal(second.getText(), "citation");
+    assert.equal(first.getText(), "");
+    assert.deepEqual(local.model.getRecentItemIds(), remote.model.getRecentItemIds());
     await workspace.attachWindow(extra);
-    expect(main.windowLists.has(extra)).toBe(false);
+    assert.equal(main.windowLists.has(extra), false);
   });
 });

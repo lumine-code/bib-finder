@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -114,22 +116,28 @@ describe("bib-finder", () => {
     it("finds .bib files recursively with ripgrep, excluding .git", async () => {
       const files = await mainModule.crawlBibFiles(tempDir);
       const normalized = files.map((fPath) => path.normalize(fPath)).sort();
-      expect(normalized).toEqual([path.join(tempDir, "a.bib"), path.join(tempDir, "sub", "b.bib")]);
+      assert.deepEqual(normalized, [
+        path.join(tempDir, "a.bib"),
+        path.join(tempDir, "sub", "b.bib"),
+      ]);
     });
 
     it("adds package ignored names to the editor's crawl policy", async () => {
       lumine.config.set("bib-finder.ignoredNames", ["sub"]);
       const files = await mainModule.crawlBibFiles();
-      expect(files.map((filePath) => path.normalize(filePath))).toEqual([
-        path.join(tempDir, "a.bib"),
-      ]);
+      assert.deepEqual(
+        files.map((filePath) => path.normalize(filePath)),
+        [path.join(tempDir, "a.bib")],
+      );
     });
 
     it("follows the editor's VCS discovery policy", async () => {
       lumine.config.set("core.excludeVcsIgnoredPaths", false);
       const files = await mainModule.crawlBibFiles();
-      expect(files.map((filePath) => path.normalize(filePath))).toContain(
-        path.join(tempDir, "ignored", "c.bib"),
+      assert.ok(
+        files
+          .map((filePath) => path.normalize(filePath))
+          .includes(path.join(tempDir, "ignored", "c.bib")),
       );
     });
   });
@@ -138,29 +146,32 @@ describe("bib-finder", () => {
     it("parses entries from every local .bib file in the project", async () => {
       await mainModule.cache("local");
       const keys = mainModule.items.map((item) => item.key).sort();
-      expect(keys).toEqual(["fhck07", "fhck07", "stng51"]);
-      expect(keys).not.toContain("gitc01");
+      assert.deepEqual(keys, ["fhck07", "fhck07", "stng51"]);
+      assert.ok(!keys.includes("gitc01"));
 
       const entry = mainModule.items.find((item) => item.key === "stng51");
-      expect(entry.type).toBe("book");
-      expect(entry.description).toContain("Theory of elasticity");
-      expect(entry.text).toContain("stng51");
-      expect(entry.text).toContain("@book");
-      expect(path.normalize(entry.fPath)).toBe(path.join(tempDir, "a.bib"));
+      assert.equal(entry.type, "book");
+      assert.ok(entry.description.includes("Theory of elasticity"));
+      assert.ok(entry.text.includes("stng51"));
+      assert.ok(entry.text.includes("@book"));
+      assert.equal(path.normalize(entry.fPath), path.join(tempDir, "a.bib"));
     });
 
     it("drops duplicate keys when allowDuplicate is disabled", async () => {
       lumine.config.set("bib-finder.allowDuplicate", false);
       await mainModule.cache("local");
       const keys = mainModule.items.map((item) => item.key).sort();
-      expect(keys).toEqual(["fhck07", "stng51"]);
+      assert.deepEqual(keys, ["fhck07", "stng51"]);
     });
 
     it("reads a configured global source only", async () => {
       lumine.config.set("bib-finder.path-1", path.join(tempDir, "sub", "b.bib"));
       await mainModule.cache(1);
-      expect(mainModule.items.map((item) => item.key)).toEqual(["fhck07"]);
-      expect(mainModule.items[0].type).toBe("article");
+      assert.deepEqual(
+        mainModule.items.map((item) => item.key),
+        ["fhck07"],
+      );
+      assert.equal(mainModule.items[0].type, "article");
     });
 
     it("reads every source from the configured paths array", async () => {
@@ -170,7 +181,7 @@ describe("bib-finder", () => {
         path.join(tempDir, "sub", "b.bib"),
       ]);
       await mainModule.cache();
-      expect(mainModule.items.map((item) => item.key).sort()).toEqual([
+      assert.deepEqual(mainModule.items.map((item) => item.key).sort(), [
         "fhck07",
         "fhck07",
         "stng51",
@@ -183,23 +194,25 @@ describe("bib-finder", () => {
       await mainModule.cache("local");
 
       const entry = mainModule.items.find((item) => item.key === "westfahl:space");
-      expect(entry.description).toBe(
+      assert.equal(
+        entry.description,
         "Westfahl, Gary • The True Frontier: " +
           "Confronting and Avoiding the Realities of Space in American Science Fiction Films",
       );
-      expect(entry.description).not.toContain("cross-referenced");
-      expect(entry.description).not.toContain("variant=american");
-      expect(entry.description).not.toContain("55–65");
-      expect(entry.text).toContain("cross-referenced");
-      expect(entry.text).toContain("variant=american");
-      expect(entry.text).not.toMatch(/[\r\n]|\s{2,}/);
+      assert.ok(!entry.description.includes("cross-referenced"));
+      assert.ok(!entry.description.includes("variant=american"));
+      assert.ok(!entry.description.includes("55–65"));
+      assert.ok(entry.text.includes("cross-referenced"));
+      assert.ok(entry.text.includes("variant=american"));
+      assert.doesNotMatch(entry.text, /[\r\n]|\s{2,}/);
 
       await mainModule.selectList.setItems(mainModule.items);
       await mainModule.selectListHost.show();
       await mainModule.selectList.setQuery("deliberately long metadata");
-      expect(mainModule.selectList.getFilteredItems().map((item) => item.key)).toEqual([
-        "westfahl:space",
-      ]);
+      assert.deepEqual(
+        mainModule.selectList.getFilteredItems().map((item) => item.key),
+        ["westfahl:space"],
+      );
     });
 
     it("uses decoded Unicode values from the maintained parser", async () => {
@@ -208,8 +221,8 @@ describe("bib-finder", () => {
       await mainModule.cache("local");
 
       const entry = mainModule.items.find((item) => item.key === "muller2026");
-      expect(entry.description).toBe("Müller, Anna • Repeated α and α • 2026");
-      expect(entry.text).not.toContain("\\alpha");
+      assert.equal(entry.description, "Müller, Anna • Repeated α and α • 2026");
+      assert.ok(!entry.text.includes("\\alpha"));
     });
 
     it("indexes inherited values without exposing xdata records as citations", async () => {
@@ -217,13 +230,16 @@ describe("bib-finder", () => {
 
       await mainModule.cache("local");
 
-      expect(mainModule.items.some((item) => item.key === "shared")).toBeFalse();
+      assert.equal(
+        mainModule.items.some((item) => item.key === "shared"),
+        false,
+      );
       const entry = mainModule.items.find((item) => item.key === "child");
-      expect(entry.description).toBe("Inherited Author • A Chapter");
-      expect(entry.text).toContain("Inherited Press");
+      assert.equal(entry.description, "Inherited Author • A Chapter");
+      assert.ok(entry.text.includes("Inherited Press"));
     });
 
-    it("uses BibLaTeX aliases without flagging arbitrary TeX commands", async () => {
+    it("uses BibLaTeX aliases without flagging arbitrary TeX commands", async (t) => {
       const sourcePath = path.join(tempDir, "aliases.bib");
       fs.writeFileSync(
         sourcePath,
@@ -231,60 +247,71 @@ describe("bib-finder", () => {
 @book{child,crossref={parent-alias},title={Volume One}}`,
       );
       lumine.config.set("bib-finder.path-1", sourcePath);
-      const addWarning = spyOn(lumine.notifications, "addWarning");
+      const addWarning = t.mock.method(lumine.notifications, "addWarning", () => {});
 
       await mainModule.cache(1);
 
-      expect(addWarning).not.toHaveBeenCalled();
-      expect(mainModule.items.find((item) => item.key === "child").text).toContain(
-        String.raw`Collected \custom{Works}`,
+      assert.equal(addWarning.mock.callCount(), 0);
+      assert.ok(
+        mainModule.items
+          .find((item) => item.key === "child")
+          .text.includes(String.raw`Collected \custom{Works}`),
       );
-      expect(mainModule.items.every((item) => item.diagnostics.length === 0)).toBeTrue();
+      assert.equal(
+        mainModule.items.every((item) => item.diagnostics.length === 0),
+        true,
+      );
     });
 
-    it("attaches entry diagnostics to a right-hand badge instead of a notification", async () => {
+    it("attaches entry diagnostics to a right-hand badge instead of a notification", async (t) => {
       const sourcePath = path.join(tempDir, "entry-issue.bib");
       fs.writeFileSync(sourcePath, "@book{child, title={Child}, crossref={missing-parent}}");
       lumine.config.set("bib-finder.path-1", sourcePath);
-      const addWarning = spyOn(lumine.notifications, "addWarning");
+      const addWarning = t.mock.method(lumine.notifications, "addWarning", () => {});
 
       await mainModule.cache(1);
 
-      expect(addWarning).not.toHaveBeenCalled();
-      expect(mainModule.items.length).toBe(1);
-      expect(mainModule.items[0].diagnostics.map(({ code }) => code)).toEqual(["missing-parent"]);
+      assert.equal(addWarning.mock.callCount(), 0);
+      assert.equal(mainModule.items.length, 1);
+      assert.deepEqual(
+        mainModule.items[0].diagnostics.map(({ code }) => code),
+        ["missing-parent"],
+      );
     });
 
-    it("aggregates file-level diagnostics into one notification", async () => {
+    it("aggregates file-level diagnostics into one notification", async (t) => {
       fs.writeFileSync(path.join(tempDir, "keyless-a.bib"), "@book{title={Missing key}}");
       fs.writeFileSync(path.join(tempDir, "keyless-b.bib"), "@article{year=2026}");
-      const addWarning = spyOn(lumine.notifications, "addWarning");
+      const addWarning = t.mock.method(lumine.notifications, "addWarning", () => {});
 
       await mainModule.cache("local");
 
-      expect(addWarning).toHaveBeenCalledTimes(1);
-      const [message, options] = addWarning.calls.mostRecent().args;
-      expect(message).toBe("Bibliography sources contain file-level parsing issues");
-      expect(options.detail).toContain("2 bibliography sources have 2 file-level issues");
-      expect(options.detail).toContain("Bibliography entry is missing a key");
-      expect(options.dismissable).toBeTrue();
+      assert.equal(addWarning.mock.callCount(), 1);
+      const [message, options] = addWarning.mock.calls.at(-1).arguments;
+      assert.equal(message, "Bibliography sources contain file-level parsing issues");
+      assert.ok(options.detail.includes("2 bibliography sources have 2 file-level issues"));
+      assert.ok(options.detail.includes("Bibliography entry is missing a key"));
+      assert.equal(options.dismissable, true);
     });
 
-    it("keeps valid entries around malformed input and reports one warning", async () => {
+    it("keeps valid entries around malformed input and reports one warning", async (t) => {
       const sourcePath = path.join(tempDir, "broken.bib");
       fs.writeFileSync(sourcePath, PARTIALLY_BROKEN_LIBRARY);
       lumine.config.set("bib-finder.path-1", sourcePath);
-      const addWarning = spyOn(lumine.notifications, "addWarning");
+      const addWarning = t.mock.method(lumine.notifications, "addWarning", () => {});
 
       await mainModule.cache(1);
 
-      expect(mainModule.items.map((item) => item.key)).toEqual(["before", "after"]);
-      expect(addWarning).toHaveBeenCalledTimes(1);
-      const [message, options] = addWarning.calls.mostRecent().args;
-      expect(message).toBe("Bibliography source contains file-level parsing issues");
-      expect(options.detail).toContain("broken.bib has 1 file-level issue");
-      expect(options.detail).toContain("line 6");
-      expect(options.dismissable).toBeTrue();
+      assert.deepEqual(
+        mainModule.items.map((item) => item.key),
+        ["before", "after"],
+      );
+      assert.equal(addWarning.mock.callCount(), 1);
+      const [message, options] = addWarning.mock.calls.at(-1).arguments;
+      assert.equal(message, "Bibliography source contains file-level parsing issues");
+      assert.ok(options.detail.includes("broken.bib has 1 file-level issue"));
+      assert.ok(options.detail.includes("line 6"));
+      assert.equal(options.dismissable, true);
     });
   });
 
@@ -304,129 +331,149 @@ describe("bib-finder", () => {
       return sourcePath;
     }
 
-    function interceptReads(responses) {
+    function interceptReads(t, responses) {
       const original = fsp.readFile;
-      return spyOn(fsp, "readFile").and.callFake((filePath, ...options) => {
+      return t.mock.method(fsp, "readFile", (filePath, ...options) => {
         const response = responses.get(filePath);
         return response ? response.promise : original.call(fsp, filePath, ...options);
       });
     }
 
-    it("does not publish or restore cache after a delayed update outlives deactivation", async () => {
+    it("does not publish or restore cache after a delayed update outlives deactivation", async (t) => {
       const response = deferred();
       const sourcePath = delaySource(1);
-      const reads = interceptReads(new Map([[sourcePath, response]]));
+      const reads = interceptReads(t, new Map([[sourcePath, response]]));
       const list = mainModule.selectList;
-      const setItems = spyOn(list, "setItems").and.callThrough();
+      const setItems = t.mock.method(list, "setItems");
       const pending = mainModule.update(1);
-      await conditionPromise(() => reads.calls.allArgs().some(([file]) => file === sourcePath));
+      await conditionPromise(() =>
+        reads.mock.calls.map((call) => call.arguments).some(([file]) => file === sourcePath),
+      );
       await lumine.packages.deactivatePackage("bib-finder");
       response.resolve(BOOK_A);
 
-      await expectAsync(pending).toBeResolved();
+      await assert.doesNotReject(pending);
 
-      expect(setItems).not.toHaveBeenCalled();
-      expect(mainModule.items).toBeNull();
+      assert.equal(setItems.mock.callCount(), 0);
+      assert.equal(mainModule.items, null);
     });
 
-    it("keeps the newest source when two updates finish in reverse order", async () => {
+    it("keeps the newest source when two updates finish in reverse order", async (t) => {
       const older = deferred();
       const newer = deferred();
       const firstPath = delaySource(1);
       const secondPath = delaySource(2);
       const reads = interceptReads(
+        t,
         new Map([
           [firstPath, older],
           [secondPath, newer],
         ]),
       );
       const first = mainModule.update(1);
-      await conditionPromise(() => reads.calls.allArgs().some(([file]) => file === firstPath));
+      await conditionPromise(() =>
+        reads.mock.calls.map((call) => call.arguments).some(([file]) => file === firstPath),
+      );
       const second = mainModule.update(2);
-      await conditionPromise(() => reads.calls.allArgs().some(([file]) => file === secondPath));
+      await conditionPromise(() =>
+        reads.mock.calls.map((call) => call.arguments).some(([file]) => file === secondPath),
+      );
       newer.resolve("@book{newest, title={Newest}}");
       await second;
       older.resolve(BOOK_A);
       await first;
 
-      expect(mainModule.id).toBe(2);
-      expect(mainModule.items.map((item) => item.key)).toEqual(["newest"]);
-      expect(mainModule.selectList.getItems().map((item) => item.key)).toEqual(["newest"]);
+      assert.equal(mainModule.id, 2);
+      assert.deepEqual(
+        mainModule.items.map((item) => item.key),
+        ["newest"],
+      );
+      assert.deepEqual(
+        mainModule.selectList.getItems().map((item) => item.key),
+        ["newest"],
+      );
     });
 
-    it("discards a pending load after its configured source changes", async () => {
+    it("discards a pending load after its configured source changes", async (t) => {
       const response = deferred();
       const sourcePath = delaySource(1);
-      const reads = interceptReads(new Map([[sourcePath, response]]));
+      const reads = interceptReads(t, new Map([[sourcePath, response]]));
       const pending = mainModule.loadEntries(1);
-      await conditionPromise(() => reads.calls.allArgs().some(([file]) => file === sourcePath));
+      await conditionPromise(() =>
+        reads.mock.calls.map((call) => call.arguments).some(([file]) => file === sourcePath),
+      );
       const replacementPath = path.join(tempDir, "replacement.bib");
       fs.writeFileSync(replacementPath, "@book{replacement, title={Replacement}}");
       lumine.config.set("bib-finder.path-1", replacementPath);
       response.resolve(BOOK_A);
 
-      expect(await pending).toBeUndefined();
-      expect(mainModule.items).toBeNull();
+      assert.equal(await pending, undefined);
+      assert.equal(mainModule.items, null);
       const current = await mainModule.loadEntries(1);
-      expect(current.items.map((item) => item.key)).toEqual(["replacement"]);
+      assert.deepEqual(
+        current.items.map((item) => item.key),
+        ["replacement"],
+      );
     });
 
-    it("does not emit a delayed missing-file warning after deactivation", async () => {
+    it("does not emit a delayed missing-file warning after deactivation", async (t) => {
       const response = deferred();
       const sourcePath = delaySource(1);
-      const reads = interceptReads(new Map([[sourcePath, response]]));
-      const error = spyOn(lumine.notifications, "addError");
+      const reads = interceptReads(t, new Map([[sourcePath, response]]));
+      const error = t.mock.method(lumine.notifications, "addError", () => {});
       const pending = mainModule.cache(1);
       // Parser loading yields before readFile. Retire an actual in-flight read,
       // not an operation that never consumed this deferred fixture promise.
-      await conditionPromise(() => reads.calls.allArgs().some(([file]) => file === sourcePath));
+      await conditionPromise(() =>
+        reads.mock.calls.map((call) => call.arguments).some(([file]) => file === sourcePath),
+      );
       await lumine.packages.deactivatePackage("bib-finder");
       response.reject(Object.assign(new Error("Missing source"), { code: "ENOENT" }));
       await pending;
 
-      expect(error).not.toHaveBeenCalled();
-      expect(mainModule.items).toBeNull();
+      assert.equal(error.mock.callCount(), 0);
+      assert.equal(mainModule.items, null);
     });
 
-    it("honors the list source's abort signal before publishing cache", async () => {
+    it("honors the list source's abort signal before publishing cache", async (t) => {
       const response = deferred();
       const sourcePath = delaySource(1);
-      interceptReads(new Map([[sourcePath, response]]));
+      interceptReads(t, new Map([[sourcePath, response]]));
       const controller = new AbortController();
       mainModule.nextId = 1;
       const pending = mainModule.selectList.getSource().load({ signal: controller.signal });
       controller.abort();
       response.resolve(BOOK_A);
 
-      expect(await pending).toBeUndefined();
-      expect(mainModule.items).toBeNull();
+      assert.equal(await pending, undefined);
+      assert.equal(mainModule.items, null);
     });
 
-    it("discards a delayed crawl when the project roots change", async () => {
+    it("discards a delayed crawl when the project roots change", async (t) => {
       const response = deferred();
-      spyOn(mainModule, "crawlBibFiles").and.returnValue(response.promise);
+      t.mock.method(mainModule, "crawlBibFiles", () => response.promise);
       const pending = mainModule.loadEntries("local");
       lumine.project.setPaths([]);
       response.resolve([path.join(tempDir, "a.bib")]);
 
-      expect(await pending).toBeUndefined();
-      expect(mainModule.items).toBeNull();
+      assert.equal(await pending, undefined);
+      assert.equal(mainModule.items, null);
     });
 
-    it("does not update status when setItems outlives deactivation", async () => {
+    it("does not update status when setItems outlives deactivation", async (t) => {
       const sourcePath = path.join(tempDir, "a.bib");
       lumine.config.set("bib-finder.path-1", sourcePath);
       const list = mainModule.selectList;
       const response = deferred();
-      spyOn(list, "setItems").and.returnValue(response.promise);
-      const status = spyOn(list, "setStatus").and.callThrough();
+      t.mock.method(list, "setItems", () => response.promise);
+      const status = t.mock.method(list, "setStatus");
       const pending = mainModule.update(1);
-      await conditionPromise(() => list.setItems.calls.count() > 0);
+      await conditionPromise(() => list.setItems.mock.callCount() > 0);
       await lumine.packages.deactivatePackage("bib-finder");
       response.resolve();
 
-      await expectAsync(pending).toBeResolved();
-      expect(status).not.toHaveBeenCalled();
+      await assert.doesNotReject(pending);
+      assert.equal(status.mock.callCount(), 0);
     });
   });
 });
