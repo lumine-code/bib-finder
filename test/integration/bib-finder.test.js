@@ -385,15 +385,6 @@ describe("bib-finder", () => {
   });
 
   describe("asynchronous load ownership", () => {
-    function deferred() {
-      let resolve, reject;
-      const promise = new Promise((finish, fail) => {
-        resolve = finish;
-        reject = fail;
-      });
-      return { promise, resolve, reject };
-    }
-
     function delaySource(sourceId) {
       const sourcePath = path.join(tempDir, `delayed-${sourceId}.bib`);
       lumine.config.set(`bib-finder.path-${sourceId}`, sourcePath);
@@ -463,7 +454,7 @@ describe("bib-finder", () => {
       const old = list.getSelectedItem();
       assert.equal(old.type, "book");
       const publish = t.mock.method(list, "applySourcePublication");
-      const started = deferred();
+      const started = Promise.withResolvers();
       // eslint-disable-next-line n/no-unsupported-features/node-builtins -- Chromium Worker in Electron.
       const prototype = window.Worker.prototype;
       const post = prototype.postMessage;
@@ -491,7 +482,7 @@ describe("bib-finder", () => {
     });
 
     it("does not publish or restore cache after a delayed update outlives deactivation", async (t) => {
-      const response = deferred();
+      const response = Promise.withResolvers();
       const sourcePath = delaySource(1);
       const reads = interceptReads(t, new Map([[sourcePath, response]]));
       const list = mainModule.selectList;
@@ -510,8 +501,8 @@ describe("bib-finder", () => {
     });
 
     it("keeps the newest source when two updates finish in reverse order", async (t) => {
-      const older = deferred();
-      const newer = deferred();
+      const older = Promise.withResolvers();
+      const newer = Promise.withResolvers();
       const firstPath = delaySource(1);
       const secondPath = delaySource(2);
       const reads = interceptReads(
@@ -544,7 +535,7 @@ describe("bib-finder", () => {
     });
 
     it("discards a pending load after its configured source changes", async (t) => {
-      const response = deferred();
+      const response = Promise.withResolvers();
       const sourcePath = delaySource(1);
       const reads = interceptReads(t, new Map([[sourcePath, response]]));
       const pending = mainModule.loadEntries(1);
@@ -566,7 +557,7 @@ describe("bib-finder", () => {
     });
 
     it("does not emit a delayed missing-file warning after deactivation", async (t) => {
-      const response = deferred();
+      const response = Promise.withResolvers();
       const sourcePath = delaySource(1);
       const reads = interceptReads(t, new Map([[sourcePath, response]]));
       const error = t.mock.method(lumine.notifications, "addError", () => {});
@@ -585,7 +576,7 @@ describe("bib-finder", () => {
     });
 
     it("honors the list source's abort signal before publishing cache", async (t) => {
-      const response = deferred();
+      const response = Promise.withResolvers();
       const sourcePath = delaySource(1);
       interceptReads(t, new Map([[sourcePath, response]]));
       const controller = new AbortController();
@@ -599,7 +590,7 @@ describe("bib-finder", () => {
     });
 
     it("discards a delayed crawl when the project roots change", async (t) => {
-      const response = deferred();
+      const response = Promise.withResolvers();
       t.mock.method(mainModule, "crawlBibFiles", () => response.promise);
       const pending = mainModule.loadEntries("local");
       await conditionPromise(() => mainModule.crawlBibFiles.mock.callCount() > 0);
@@ -614,7 +605,7 @@ describe("bib-finder", () => {
       const sourcePath = path.join(tempDir, "a.bib");
       lumine.config.set("bib-finder.path-1", sourcePath);
       const list = mainModule.selectList;
-      const response = deferred();
+      const response = Promise.withResolvers();
       t.mock.method(list, "setItems", () => response.promise);
       const status = t.mock.method(list, "setStatus");
       const pending = mainModule.update(1);
