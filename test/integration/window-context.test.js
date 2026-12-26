@@ -9,6 +9,24 @@ describe("bibliography pickers in editor windows", () => {
     await lumine.packages.deactivatePackage("bib-finder");
     await lumine.workspace.discardEditorWindows();
   });
+  it("keeps a slow window from overwriting the cache of a newer source", async (t) => {
+    const main = lumine.packages.getActivePackage("bib-finder").mainModule;
+    const extra = await lumine.workspace.openEditorWindow({ show: false });
+    const slow = Promise.withResolvers();
+    const result = (key) => ({ items: [{ key }], errors: [], fileDiagnosticReports: [] });
+    const build = t.mock.method(main, "buildEntries", async ({ sourceId }) =>
+      sourceId === 1 ? slow.promise : result("second"),
+    );
+    const pending = main.loadEntries(1);
+    const newer = await main.loadEntries(2, { window: extra });
+    slow.resolve(result("first"));
+    assert.equal((await pending).items[0].key, "first");
+    const cached = await main.loadEntries(2, { window: extra });
+    assert.equal(cached.items, newer.items);
+    assert.equal(cached.items[0].key, "second");
+    assert.equal(build.mock.callCount(), 2);
+  });
+
   it("keeps source requests and citation targets independent between native windows", async (t) => {
     const workspace = lumine.workspace;
     const first = await workspace.open();

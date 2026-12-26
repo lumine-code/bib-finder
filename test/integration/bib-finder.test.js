@@ -113,6 +113,20 @@ describe("bib-finder", () => {
   });
 
   describe("crawlBibFiles", () => {
+    it("appends large batches of paths in crawl order", async (t) => {
+      const batch = new Array(150_000).fill("middle.bib");
+      batch[0] = "first.bib";
+      t.mock.method(lumine.project, "crawl", async ({ didFindPaths }) => {
+        didFindPaths(batch);
+        didFindPaths(["last.bib"]);
+      });
+      const paths = await mainModule.crawlBibFiles();
+      assert.equal(paths.length, batch.length + 1);
+      assert.equal(paths[0], "first.bib");
+      assert.equal(paths.at(-2), "middle.bib");
+      assert.equal(paths.at(-1), "last.bib");
+    });
+
     it("finds .bib files recursively with ripgrep, excluding .git", async () => {
       const files = await mainModule.crawlBibFiles(tempDir);
       const normalized = files.map((fPath) => path.normalize(fPath)).sort();
@@ -143,6 +157,61 @@ describe("bib-finder", () => {
   });
 
   describe("cache", () => {
+    it("indexes complete documents in a worker and publishes one ordered snapshot", async (t) => {
+      const source = path.join(tempDir, "large.bib");
+      const other = path.join(tempDir, "sub", "b.bib");
+      const missing = path.join(tempDir, "missing.bib");
+      const rows = Array.from(
+        { length: 2100 },
+        (_, i) => `@book{key${i}, title={Some title ${i}}}`,
+      );
+      fs.writeFileSync(
+        source,
+        [
+          '@string{prefix = "Citation "}',
+          '@book{fhck07, title=prefix # "title", xdata={shared}}',
+          ...rows,
+          "@xdata{shared, author={Inherited}, publisher={Press}, note={100%}}",
+          "@book{issue, title={Issue}, crossref={absent}}",
+          "@book{title={Missing key}}",
+        ].join("\n"),
+      );
+      mainModule.bibLocal = false;
+      mainModule.bibPathArray = [source, missing, other, other];
+      mainModule.allowDuplicate = true;
+      const warn = t.mock.method(lumine.notifications, "addWarning", () => {});
+      const error = t.mock.method(lumine.notifications, "addError", () => {});
+      const publish = t.mock.method(mainModule.selectList, "setItems");
+      await mainModule.update();
+
+      assert.equal(publish.mock.callCount(), 1);
+      const items = mainModule.selectList.getItems();
+      assert.equal(items.length, rows.length + 4);
+      assert.equal(items[0].description, "Inherited • Citation title");
+      assert.match(items[0].text, /Press/);
+      assert.equal(items[1024].key, "key1023");
+      assert.equal(items.at(-4).key, "key2099");
+      assert.equal(items.at(-3).diagnostics[0].code, "missing-parent");
+      assert.equal(items.at(-2).id, ["fhck07", other, 0].join("\0"));
+      assert.equal(items.at(-1).id, ["fhck07", other, 1].join("\0"));
+      assert.equal(error.mock.callCount(), 1);
+      assert.ok(error.mock.calls[0].arguments[1].detail.includes(missing));
+      assert.equal(warn.mock.callCount(), 1);
+      assert.match(warn.mock.calls[0].arguments[1].detail, /1 file-level issue/);
+
+      await mainModule.selectList.setItems([]);
+      const prepare = t.mock.method(mainModule.selectList, "prepareItems");
+      await mainModule.update();
+      assert.equal(prepare.mock.calls[0].arguments[0], mainModule.items);
+      assert.equal(mainModule.selectList.getItems().at(-1), items.at(-1));
+      assert.equal(error.mock.callCount(), 1);
+      assert.equal(warn.mock.callCount(), 1);
+
+      mainModule.allowDuplicate = false;
+      await mainModule.cache();
+      assert.deepEqual(mainModule.items, items.slice(0, -2));
+    });
+
     it("parses entries from every local .bib file in the project", async () => {
       await mainModule.cache("local");
       const keys = mainModule.items.map((item) => item.key).sort();
@@ -339,6 +408,88 @@ describe("bib-finder", () => {
       });
     }
 
+    it("switches the open list in place even when the query has no matches in the new source", async () => {
+      globalThis.attachToDOM(lumine.workspace.getElement());
+      const editor = await lumine.workspace.open();
+      mainModule.bibPath1 = path.join(tempDir, "a.bib");
+      mainModule.bibPath2 = path.join(tempDir, "sub", "b.bib");
+      const list = mainModule.selectList;
+      await lumine.commands.dispatch(editor.getElement(), "bib-finder:cite-from-source-1");
+      const query = list.getQueryEditor().getElement();
+      await list.setQuery("stng51");
+      assert.equal(list.getSelectedItem().key, "stng51");
+      await lumine.commands.dispatch(query, "bib-finder:cite-from-source-2");
+      assert.equal(mainModule.selectListHost.isVisible(), true);
+      assert.equal(list.getQuery(), "stng51");
+      assert.equal(mainModule.targetEditor, editor);
+      assert.deepEqual(list.getFilteredItems(), []);
+      assert.equal(list.getSelectedItem(), null);
+      await list.runAction("bib-finder:insert-key");
+      assert.equal(editor.getText(), "");
+      assert.deepEqual(list.getRecentItemIds(), []);
+      await lumine.commands.dispatch(query, "bib-finder:cite-from-source-2");
+      assert.equal(mainModule.selectListHost.isVisible(), false);
+    });
+
+    it("reloads an open bibliography once after a burst of source changes", async (t) => {
+      globalThis.attachToDOM(lumine.workspace.getElement());
+      mainModule.nextId = 1;
+      lumine.config.set("bib-finder.path-1", path.join(tempDir, "a.bib"));
+      await mainModule.selectListHost.show();
+      const list = mainModule.selectList;
+      assert.equal(list.getItems().length, 2);
+      const build = t.mock.method(mainModule, "buildEntries");
+      lumine.config.set("bib-finder.path-1", "");
+      lumine.config.set("bib-finder.path-1", path.join(tempDir, "sub", "b.bib"));
+      assert.equal(list.isLoading(), true);
+      await conditionPromise(() => !list.isLoading());
+      assert.equal(build.mock.callCount(), 1);
+      assert.equal(list.getItems().length, 1);
+      assert.equal(list.getSelectedItem().type, "article");
+    });
+
+    it("retires a large load and keeps prior rows inert until a replacement is ready", async (t) => {
+      globalThis.attachToDOM(lumine.workspace.getElement());
+      const editor = await lumine.workspace.open();
+      const large = path.join(tempDir, "large.bib");
+      fs.writeFileSync(large, " ".repeat(70_000) + BOOK_B);
+      mainModule.targetEditor = editor;
+      mainModule.bibPath1 = path.join(tempDir, "a.bib");
+      mainModule.bibPath2 = large;
+      mainModule.bibPath3 = path.join(tempDir, "sub", "b.bib");
+      mainModule.nextId = 1;
+      await mainModule.selectListHost.show();
+      const list = mainModule.selectList;
+      const old = list.getSelectedItem();
+      assert.equal(old.type, "book");
+      const publish = t.mock.method(list, "applySourcePublication");
+      const started = deferred();
+      // eslint-disable-next-line n/no-unsupported-features/node-builtins -- Chromium Worker in Electron.
+      const prototype = window.Worker.prototype;
+      const post = prototype.postMessage;
+      t.mock.method(prototype, "postMessage", function (message, ...args) {
+        if (message?.paths?.[0] === large) started.resolve(t.mock.method(this, "terminate"));
+        return post.call(this, message, ...args);
+      });
+      const pending = mainModule.toggle(2);
+      const terminate = await Promise.race([started.promise, pending]);
+      assert.ok(terminate, "the background read started");
+      assert.equal(list.getSelectedItem(), old);
+      const blocked = await list.runAction("bib-finder:insert-key");
+      assert.equal(blocked.status, "disabled");
+      assert.equal(editor.getText(), "");
+      assert.deepEqual(list.getRecentItemIds(), []);
+      assert.equal(mainModule.selectListHost.isVisible(), true);
+      await Promise.all([pending, mainModule.toggle(3)]);
+      assert.equal(terminate.mock.callCount(), 1);
+      assert.equal(publish.mock.callCount(), 1);
+      assert.equal(list.getSelectedItem().type, "article");
+      mainModule.performAction(old, "name");
+      assert.equal(editor.getText(), "");
+      await list.runAction("bib-finder:insert-key");
+      assert.equal(editor.getText(), "fhck07");
+    });
+
     it("does not publish or restore cache after a delayed update outlives deactivation", async (t) => {
       const response = deferred();
       const sourcePath = delaySource(1);
@@ -451,6 +602,7 @@ describe("bib-finder", () => {
       const response = deferred();
       t.mock.method(mainModule, "crawlBibFiles", () => response.promise);
       const pending = mainModule.loadEntries("local");
+      await conditionPromise(() => mainModule.crawlBibFiles.mock.callCount() > 0);
       lumine.project.setPaths([]);
       response.resolve([path.join(tempDir, "a.bib")]);
 

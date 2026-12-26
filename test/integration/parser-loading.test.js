@@ -61,11 +61,13 @@ describe("bib-finder parser loading", () => {
     const parse = t.mock.fn();
     const controller = new AbortController();
     const pending = main.loadEntries(1, { force: true, signal: controller.signal });
+    await conditionPromise(() => loader.loadParser.mock.callCount() > 0);
     controller.abort();
     release(parse);
 
     assert.deepEqual(await pending, undefined);
-    assert.equal(fsp.readFile.mock.callCount(), 0);
+    // Other editor services may read their own files while the import is pending.
+    assert.ok(!fsp.readFile.mock.calls.some((call) => call.arguments[0] === main.bibPath1));
     assert.equal(parse.mock.callCount(), 0);
   });
 

@@ -29,9 +29,11 @@ Commands available in `lumine-workspace`:
 
 Commands available in `lumine-text-editor:not([mini]):not([readonly])` and `.bib-finder`:
 
-- `bib-finder:cite`: open the citation list or close the current list,
+- `bib-finder:cite`: search all configured sources,
 - `bib-finder:cite-from-local`: open the citation list from local `.bib` files only,
 - `bib-finder:cite-from-source-N`: open the citation list from source no. N.
+
+Repeat the same command to close the list. Choose another source to keep the current query and citation target while the list refreshes. The previous rows stay visible but cannot be inserted until the new results are ready.
 
 Commands available in `.bib-finder`:
 
