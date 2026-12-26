@@ -347,7 +347,7 @@ describe("bib-finder", () => {
       const setItems = t.mock.method(list, "setItems");
       const pending = mainModule.update(1);
       await conditionPromise(() =>
-        reads.mock.calls.map((call) => call.arguments).some(([file]) => file === sourcePath),
+        globalThis.callArgs(reads).some(([file]) => file === sourcePath),
       );
       await lumine.packages.deactivatePackage("bib-finder");
       response.resolve(BOOK_A);
@@ -371,12 +371,10 @@ describe("bib-finder", () => {
         ]),
       );
       const first = mainModule.update(1);
-      await conditionPromise(() =>
-        reads.mock.calls.map((call) => call.arguments).some(([file]) => file === firstPath),
-      );
+      await conditionPromise(() => globalThis.callArgs(reads).some(([file]) => file === firstPath));
       const second = mainModule.update(2);
       await conditionPromise(() =>
-        reads.mock.calls.map((call) => call.arguments).some(([file]) => file === secondPath),
+        globalThis.callArgs(reads).some(([file]) => file === secondPath),
       );
       newer.resolve("@book{newest, title={Newest}}");
       await second;
@@ -400,7 +398,7 @@ describe("bib-finder", () => {
       const reads = interceptReads(t, new Map([[sourcePath, response]]));
       const pending = mainModule.loadEntries(1);
       await conditionPromise(() =>
-        reads.mock.calls.map((call) => call.arguments).some(([file]) => file === sourcePath),
+        globalThis.callArgs(reads).some(([file]) => file === sourcePath),
       );
       const replacementPath = path.join(tempDir, "replacement.bib");
       fs.writeFileSync(replacementPath, "@book{replacement, title={Replacement}}");
@@ -425,7 +423,7 @@ describe("bib-finder", () => {
       // Parser loading yields before readFile. Retire an actual in-flight read,
       // not an operation that never consumed this deferred fixture promise.
       await conditionPromise(() =>
-        reads.mock.calls.map((call) => call.arguments).some(([file]) => file === sourcePath),
+        globalThis.callArgs(reads).some(([file]) => file === sourcePath),
       );
       await lumine.packages.deactivatePackage("bib-finder");
       response.reject(Object.assign(new Error("Missing source"), { code: "ENOENT" }));

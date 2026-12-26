@@ -30,10 +30,9 @@ describe("bib-finder item actions", () => {
     await finished;
     finishedSubscription.dispose();
 
-    assert.deepEqual(
-      refresh.mock.calls.map((call) => call.arguments),
-      [[main.nextId, lumine.workspace.getMainWindow()]],
-    );
+    assert.deepEqual(globalThis.callArgs(refresh), [
+      [main.nextId, lumine.workspace.getMainWindow()],
+    ]);
   });
 
   it("derives its actions from the command registrations and the keymap", async () => {
@@ -132,8 +131,8 @@ describe("bib-finder item actions", () => {
     assert.equal(badge.classList.contains("badge-warning"), true);
     assert.equal(badge.classList.contains("badge-flexible"), false);
     assert.equal(badge.title, "");
-    const [, tooltipOptions] = addTooltip.mock.calls
-      .map((call) => call.arguments)
+    const [, tooltipOptions] = globalThis
+      .callArgs(addTooltip)
       .find(([element]) => element === badge);
     assert.ok(tooltipOptions.title.includes("source.bib"));
     assert.ok(
