@@ -7,6 +7,7 @@ Supports multiple `.bib` files with fuzzy search and works in any file scope.
 ## Features
 
 - **Fuzzy search**: quickly find entries by author, title, or key.
+- **Equation preview**: typeset formulas in the selected citation title below the results.
 - **Multiple files**: use global or project-local `.bib` files.
 - **Fast crawling**: project `.bib` files are discovered with the editor's bundled ripgrep.
 - **Flexible insertion**: insert bare keys, `\cite{}`, or `\cite[]{}` formats.
@@ -44,6 +45,8 @@ Commands available in `.bib-finder`:
 - `bib-finder:remove-from-recent`: drop the selected entry from the recent section, offered only while a recent one is selected.
 
 ## Usage
+
+Pause on a citation to preview formulas in a quoted or braced title. The preview uses local MathJax for titles up to 4,096 UTF-16 units. Inherited titles, string macros and concatenations keep their decoded summary in the list. Search and insertion always use the original index.
 
 To use the package, you need a bibliography file in BibTeX format `.bib`. This file should be created and maintained by the user. There are two ways to use it:
 

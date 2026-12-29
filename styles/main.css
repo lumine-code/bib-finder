@@ -21,3 +21,11 @@
 .bib-finder .source-line {
   white-space: nowrap !important;
 }
+
+.bib-finder .bib-title-preview {
+  margin-top: var(--ui-spacing);
+  max-height: min(7em, 12vh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
