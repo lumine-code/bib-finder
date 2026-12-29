@@ -360,7 +360,7 @@ describe("bib-finder", () => {
       assert.equal(message, "Bibliography sources contain file-level parsing issues");
       assert.ok(options.detail.includes("2 bibliography sources have 2 file-level issues"));
       assert.ok(options.detail.includes("Bibliography entry is missing a key"));
-      assert.equal(options.dismissable, true);
+      assert.equal(options.persistent, true);
     });
 
     it("keeps valid entries around malformed input and reports one warning", async (t) => {
@@ -380,7 +380,7 @@ describe("bib-finder", () => {
       assert.equal(message, "Bibliography source contains file-level parsing issues");
       assert.ok(options.detail.includes("broken.bib has 1 file-level issue"));
       assert.ok(options.detail.includes("line 6"));
-      assert.equal(options.dismissable, true);
+      assert.equal(options.persistent, true);
     });
   });
 
